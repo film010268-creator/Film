@@ -1,0 +1,1186 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ProArena สกอร์บอร์ดหลายกีฬา (iPad & คอมพิวเตอร์)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,600;0,700;1,700&family=Kanit:wght@300;400;500;600;700&family=Orbitron:wght@700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <script>
+        // กำหนดค่า Tailwind CSS และฟอนต์สำหรับธีมสนามกีฬา
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kanit', 'sans-serif'],
+                        sport: ['Chakra Petch', 'sans-serif'],
+                        led: ['Orbitron', 'monospace'],
+                    },
+                    colors: {
+                        arena: {
+                            950: '#05080f',
+                            900: '#0b101b',
+                            800: '#131b2e',
+                            700: '#1e2b45',
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        html, body {
+            background-color: #05080f;
+            color: #f8fafc;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+        button, input, label, select { touch-action: manipulation; }
+        .tabular-led { font-variant-numeric: tabular-nums; }
+        .glow-amber { text-shadow: 0 0 22px rgba(251, 191, 36, 0.65), 0 0 46px rgba(251, 191, 36, 0.25); }
+        .glow-emerald { text-shadow: 0 0 22px rgba(16, 185, 129, 0.65), 0 0 46px rgba(16, 185, 129, 0.25); }
+        .glow-rose { text-shadow: 0 0 22px rgba(244, 63, 94, 0.7), 0 0 46px rgba(244, 63, 94, 0.3); }
+        .glow-white { text-shadow: 0 0 26px rgba(255, 255, 255, 0.32); }
+        .arena-bg {
+            background-image:
+                radial-gradient(circle at 50% 0%, rgba(37, 99, 235, 0.22) 0%, transparent 62%),
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+        }
+        .floating-bar { transition: opacity 0.35s ease, transform 0.35s ease; }
+        body.cursor-idle .floating-bar { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+        body.cursor-idle { cursor: none; }
+        @keyframes scoreBump {
+            0% { transform: scale(1); }
+            35% { transform: scale(1.1); }
+            100% { transform: scale(1); }
+        }
+        .score-bump { animation: scoreBump 0.26s cubic-bezier(0.18, 0.89, 0.32, 1.28); }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0b101b; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    </style>
+</head>
+<body class="arena-bg min-h-screen antialiased selection:bg-amber-400 selection:text-slate-950">
+
+    <!-- พื้นที่แสดงข้อความแจ้งเตือน (Toast) -->
+    <div id="toastArea" class="fixed bottom-4 right-4 z-[70] flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+    <!-- โหมดที่ 1: หน้าควบคุม (Controller) -->
+    <div id="controllerRoot" class="hidden min-h-screen flex flex-col">
+        <header class="bg-arena-900/95 border-b border-slate-800 backdrop-blur-md sticky top-0 z-30">
+            <div class="max-w-7xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+                        <i class="fa-solid fa-trophy text-slate-950 text-lg"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-sport font-bold text-lg text-white tracking-wide">PRO<span class="text-amber-400">ARENA</span></span>
+                            <span class="px-2 py-0.5 text-[11px] font-semibold rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30">หน้าควบคุม</span>
+                            <span id="syncStatusPill" class="px-2.5 py-0.5 text-[11px] font-medium rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 flex items-center gap-1.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <span id="syncStatusText">พร้อมซิงค์ในเครื่อง</span>
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400">รองรับ iPad และคอมพิวเตอร์ • ฟุตบอล ฟุตซอล แชร์บอล ตะกร้อ วอลเลย์บอล</p>
+                    </div>
+                </div>
+
+                <nav aria-label="เลือกชนิดกีฬา" class="flex items-center bg-arena-950 p-1.5 rounded-2xl border border-slate-800 overflow-x-auto max-w-full">
+                    <button onclick="selectSport('football')" id="tab-football" class="sport-tab min-h-[46px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap select-none"><i class="fa-regular fa-futbol"></i><span>ฟุตบอล</span></button>
+                    <button onclick="selectSport('futsal')" id="tab-futsal" class="sport-tab min-h-[46px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap select-none"><i class="fa-solid fa-stopwatch"></i><span>ฟุตซอล</span></button>
+                    <button onclick="selectSport('chairball')" id="tab-chairball" class="sport-tab min-h-[46px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap select-none"><i class="fa-solid fa-basketball"></i><span>แชร์บอล</span></button>
+                    <button onclick="selectSport('takraw')" id="tab-takraw" class="sport-tab min-h-[46px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap select-none"><i class="fa-solid fa-volleyball"></i><span>ตะกร้อ</span></button>
+                    <button onclick="selectSport('volleyball')" id="tab-volleyball" class="sport-tab min-h-[46px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium flex items-center gap-2 transition whitespace-nowrap select-none"><i class="fa-solid fa-medal"></i><span>วอลเลย์บอล</span></button>
+                </nav>
+
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button onclick="openRoomModal()" class="min-h-[48px] px-3.5 py-2 rounded-xl bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/50 text-indigo-200 font-medium text-xs sm:text-sm flex items-center gap-2 transition active:scale-95 select-none">
+                        <i class="fa-solid fa-wifi text-indigo-400"></i>
+                        <span>เชื่อมต่อข้ามเครื่อง</span>
+                    </button>
+                    <button onclick="openBigScreenPopup()" class="min-h-[48px] px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 flex items-center gap-2 transition active:scale-95 select-none">
+                        <i class="fa-solid fa-tv"></i><span>เปิดหน้าจอใหญ่</span>
+                    </button>
+                    <button onclick="switchToDisplayMode()" title="สลับหน้าต่างนี้เป็นหน้าจอใหญ่" class="min-h-[48px] min-w-[48px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-expand"></i>
+                    </button>
+                    <button onclick="openHelpModal()" title="คีย์บอร์ดลัดและคู่มือ" class="min-h-[48px] min-w-[48px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-circle-question"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-8 flex flex-col gap-5">
+                <!-- แถบชื่อรายการและการจัดการ -->
+                <section class="bg-arena-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-end justify-between gap-3">
+                    <div class="flex-1 min-w-[220px]">
+                        <label for="inputMatchTitle" class="block text-xs text-slate-400 mb-1.5">ชื่อรายการแข่งขัน (แสดงบนจอใหญ่)</label>
+                        <input id="inputMatchTitle" type="text" maxlength="60" class="w-full min-h-[46px] bg-arena-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm sm:text-base text-white font-medium focus:border-amber-400 focus:outline-none">
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <button onclick="swapTeams()" class="min-h-[48px] px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-xs sm:text-sm font-medium flex items-center gap-2 transition active:scale-95 select-none"><i class="fa-solid fa-right-left text-amber-400"></i><span>สลับฝั่งทีม</span></button>
+                        <button onclick="openResetConfirm()" class="min-h-[48px] px-4 py-2.5 rounded-xl bg-rose-950/50 hover:bg-rose-900/70 border border-rose-800/60 text-rose-200 text-xs sm:text-sm font-medium flex items-center gap-2 transition active:scale-95 select-none"><i class="fa-solid fa-rotate-left"></i><span>รีเซ็ตคะแนน/เวลา</span></button>
+                    </div>
+                </section>
+
+                <!-- แผงควบคุมเซต (สำหรับตะกร้อและวอลเลย์บอล) -->
+                <section id="ctrlSetsCard" class="hidden bg-arena-900 border border-amber-400/35 rounded-2xl p-4 shadow-lg">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span><h2 class="font-bold text-base sm:text-lg text-white">แผงควบคุมเซต (SETS)</h2></div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button id="btnUndoSetWin" onclick="undoSetWin()" class="hidden min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition active:scale-95 select-none"><i class="fa-solid fa-arrow-rotate-left"></i><span>ย้อนกลับการชนะเซต</span></button>
+                            <div class="flex items-center gap-2 bg-arena-950 px-3 py-1.5 rounded-xl border border-slate-800">
+                                <span class="text-xs text-slate-400">เซตปัจจุบัน:</span>
+                                <button onclick="adjustCurrentSet(-1)" class="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg active:scale-95">-</button>
+                                <span id="ctrlCurrentSetDisplay" class="font-led tabular-led text-xl font-black text-amber-400 px-2">1</span>
+                                <button onclick="adjustCurrentSet(1)" class="w-10 h-10 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg active:scale-95">+</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-arena-950 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+                            <div><div class="text-xs text-slate-400">เซตที่ได้ (ฝั่งซ้าย)</div><div id="ctrlHomeSetsNum" class="font-led tabular-led text-4xl font-black text-amber-400 mt-1">0</div></div>
+                            <div class="flex flex-col items-end gap-2">
+                                <div class="flex items-center gap-2">
+                                    <button onclick="adjustSetsWon('home', -1)" class="w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xl font-bold active:scale-95">-</button>
+                                    <button onclick="adjustSetsWon('home', 1)" class="w-12 h-12 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xl font-bold active:scale-95">+</button>
+                                </div>
+                                <button onclick="winSetAndResetPoints('home')" class="min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95 select-none"><i class="fa-solid fa-crown text-amber-300"></i><span>ชนะเซตนี้</span></button>
+                            </div>
+                        </div>
+                        <div class="bg-arena-950 border border-slate-800 rounded-2xl p-4 flex items-center justify-between gap-3">
+                            <div><div class="text-xs text-slate-400">เซตที่ได้ (ฝั่งขวา)</div><div id="ctrlAwaySetsNum" class="font-led tabular-led text-4xl font-black text-amber-400 mt-1">0</div></div>
+                            <div class="flex flex-col items-end gap-2">
+                                <div class="flex items-center gap-2">
+                                    <button onclick="adjustSetsWon('away', -1)" class="w-12 h-12 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xl font-bold active:scale-95">-</button>
+                                    <button onclick="adjustSetsWon('away', 1)" class="w-12 h-12 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xl font-bold active:scale-95">+</button>
+                                </div>
+                                <button onclick="winSetAndResetPoints('away')" class="min-h-[48px] px-4 py-2.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm font-bold flex items-center gap-1.5 transition active:scale-95 select-none"><i class="fa-solid fa-crown text-amber-300"></i><span>ชนะเซตนี้</span></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-3 flex-wrap">
+                            <span class="text-xs sm:text-sm text-slate-300">สิทธิ์เสิร์ฟ: <strong id="ctrlServeTeamText" class="text-amber-400">ทีมฝั่งซ้าย</strong></span>
+                            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer bg-arena-950 px-3 py-1.5 rounded-xl border border-slate-800">
+                                <input id="chkAutoServe" type="checkbox" checked onchange="toggleAutoServe(this.checked)" class="w-4 h-4 accent-amber-400 rounded">
+                                <span>สลับเสิร์ฟอัตโนมัติ</span>
+                            </label>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="setServeSide('home')" class="min-h-[46px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm text-slate-200">เสิร์ฟซ้าย</button>
+                            <button onclick="switchServeSide()" class="min-h-[46px] px-4 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-xs sm:text-sm font-bold">สลับเสิร์ฟ</button>
+                            <button onclick="setServeSide('away')" class="min-h-[46px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm text-slate-200">เสิร์ฟขวา</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- แผงควบคุมคะแนน 2 ทีม -->
+                <section class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- ทีมฝั่งซ้าย -->
+                    <div class="bg-arena-900 border border-slate-800 rounded-2xl p-4 relative overflow-hidden">
+                        <div id="ctrlHomeTopLine" class="absolute inset-x-0 top-0 h-1.5 bg-blue-500"></div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold tracking-wider text-slate-400 uppercase">ทีมฝั่งซ้าย</span>
+                            <button onclick="openTeamCustomizer('home')" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-amber-300 font-medium flex items-center gap-1.5"><i class="fa-solid fa-image"></i><span>โลโก้ / สี</span></button>
+                        </div>
+                        <div class="flex items-center gap-3 mb-4">
+                            <button onclick="openTeamCustomizer('home')" type="button" class="w-16 h-16 rounded-2xl bg-arena-950 border border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+                                <img id="ctrlHomeLogoImg" src="" alt="" class="hidden w-full h-full object-contain p-1">
+                                <span id="ctrlHomeEmojiBadge" class="text-3xl">🛡️</span>
+                            </button>
+                            <div class="flex-1">
+                                <label for="inputHomeName" class="block text-[11px] text-slate-400 mb-1">ชื่อทีมฝั่งซ้าย</label>
+                                <input id="inputHomeName" type="text" maxlength="24" class="w-full min-h-[46px] bg-arena-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold text-base focus:border-amber-400 focus:outline-none">
+                            </div>
+                        </div>
+                        <div class="bg-arena-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2 select-none">
+                            <button onclick="changeTeamScore('home', -1)" class="min-h-[72px] w-14 sm:w-16 rounded-2xl bg-slate-800 hover:bg-rose-950/70 border border-slate-700 text-slate-200 text-2xl font-bold flex items-center justify-center"><i class="fa-solid fa-minus"></i></button>
+                            <div id="ctrlHomeScoreVal" class="font-led tabular-led text-5xl sm:text-6xl font-black text-white px-1">0</div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="changeTeamScore('home', 1)" class="min-h-[72px] px-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-2xl sm:text-3xl flex items-center justify-center gap-1"><i class="fa-solid fa-plus text-lg"></i><span>1</span></button>
+                                <button id="ctrlHomePlus2Btn" onclick="changeTeamScore('home', 2)" class="hidden min-h-[72px] px-3 rounded-2xl bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/50 text-sky-200 font-bold text-lg">+2</button>
+                            </div>
+                        </div>
+                        <div id="ctrlHomeFoulsBox" class="hidden mt-3 pt-3 border-t border-slate-800 flex items-center justify-between">
+                            <span id="ctrlHomeFoulsLabel" class="text-xs sm:text-sm text-slate-300 font-medium">ฟาวล์รวม:</span>
+                            <div class="flex items-center gap-2">
+                                <button onclick="changeFouls('home', -1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg">-</button>
+                                <span id="ctrlHomeFoulsVal" class="font-led tabular-led text-2xl font-black text-rose-400 w-7 text-center">0</span>
+                                <button onclick="changeFouls('home', 1)" class="w-11 h-11 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 border border-rose-500/50 text-rose-200 font-bold text-lg">+</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ทีมฝั่งขวา -->
+                    <div class="bg-arena-900 border border-slate-800 rounded-2xl p-4 relative overflow-hidden">
+                        <div id="ctrlAwayTopLine" class="absolute inset-x-0 top-0 h-1.5 bg-rose-500"></div>
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold tracking-wider text-slate-400 uppercase">ทีมฝั่งขวา</span>
+                            <button onclick="openTeamCustomizer('away')" class="min-h-[42px] px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-amber-300 font-medium flex items-center gap-1.5"><i class="fa-solid fa-image"></i><span>โลโก้ / สี</span></button>
+                        </div>
+                        <div class="flex items-center gap-3 mb-4">
+                            <button onclick="openTeamCustomizer('away')" type="button" class="w-16 h-16 rounded-2xl bg-arena-950 border border-slate-700 flex items-center justify-center overflow-hidden shrink-0">
+                                <img id="ctrlAwayLogoImg" src="" alt="" class="hidden w-full h-full object-contain p-1">
+                                <span id="ctrlAwayEmojiBadge" class="text-3xl">🔥</span>
+                            </button>
+                            <div class="flex-1">
+                                <label for="inputAwayName" class="block text-[11px] text-slate-400 mb-1">ชื่อทีมฝั่งขวา</label>
+                                <input id="inputAwayName" type="text" maxlength="24" class="w-full min-h-[46px] bg-arena-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold text-base focus:border-amber-400 focus:outline-none">
+                            </div>
+                        </div>
+                        <div class="bg-arena-950 border border-slate-800 rounded-2xl p-3 flex items-center justify-between gap-2 select-none">
+                            <button onclick="changeTeamScore('away', -1)" class="min-h-[72px] w-14 sm:w-16 rounded-2xl bg-slate-800 hover:bg-rose-950/70 border border-slate-700 text-slate-200 text-2xl font-bold flex items-center justify-center"><i class="fa-solid fa-minus"></i></button>
+                            <div id="ctrlAwayScoreVal" class="font-led tabular-led text-5xl sm:text-6xl font-black text-white px-1">0</div>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="changeTeamScore('away', 1)" class="min-h-[72px] px-4 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-2xl sm:text-3xl flex items-center justify-center gap-1"><i class="fa-solid fa-plus text-lg"></i><span>1</span></button>
+                                <button id="ctrlAwayPlus2Btn" onclick="changeTeamScore('away', 2)" class="hidden min-h-[72px] px-3 rounded-2xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-200 font-bold text-lg">+2</button>
+                            </div>
+                        </div>
+                        <div id="ctrlAwayFoulsBox" class="hidden mt-3 pt-3 border-t border-slate-800 flex items-center justify-between">
+                            <span id="ctrlAwayFoulsLabel" class="text-xs sm:text-sm text-slate-300 font-medium">ฟาวล์รวม:</span>
+                            <div class="flex items-center gap-2">
+                                <button onclick="changeFouls('away', -1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg">-</button>
+                                <span id="ctrlAwayFoulsVal" class="font-led tabular-led text-2xl font-black text-rose-400 w-7 text-center">0</span>
+                                <button onclick="changeFouls('away', 1)" class="w-11 h-11 rounded-xl bg-rose-500/25 hover:bg-rose-500/40 border border-rose-500/50 text-rose-200 font-bold text-lg">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- แผงควบคุมช่วงเวลาและนาฬิกา -->
+                <section class="bg-arena-900 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-800">
+                        <h2 class="font-bold text-base sm:text-lg text-white flex items-center gap-2"><i class="fa-regular fa-clock text-emerald-400"></i><span>ช่วงเวลา & นาฬิกาการแข่งขัน</span></h2>
+                        <div id="ctrlPeriodButtons" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                    <div id="ctrlClockGrid" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                        <div class="md:col-span-6 bg-arena-950 border border-slate-800 rounded-2xl p-4 flex flex-col items-center">
+                            <span id="ctrlClockModeTag" class="text-[11px] font-bold px-3 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 mb-1">จับเวลาเดินหน้า</span>
+                            <div id="ctrlClockDigits" class="font-led tabular-led text-5xl sm:text-6xl font-black text-emerald-400 my-1">00:00</div>
+                            <div class="w-full grid grid-cols-2 gap-2.5 mt-3">
+                                <button id="btnToggleClock" onclick="toggleClock()" class="min-h-[64px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2"><i id="iconToggleClock" class="fa-solid fa-play"></i><span id="labelToggleClock">เริ่มเวลา</span></button>
+                                <button onclick="resetClockToStart()" class="min-h-[64px] rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-base flex items-center justify-center gap-2"><i class="fa-solid fa-rotate-left"></i><span>รีเซ็ตเวลา</span></button>
+                            </div>
+                        </div>
+                        <div class="md:col-span-6 flex flex-col gap-3">
+                            <div class="bg-arena-950 border border-slate-800 rounded-2xl p-3.5">
+                                <label class="block text-xs text-slate-400 mb-2">ตั้งเวลาเอง (นาที : วินาที)</label>
+                                <div class="flex items-center gap-2">
+                                    <input id="inputCustomMin" type="number" min="0" max="199" value="15" class="w-20 min-h-[48px] bg-slate-800 border border-slate-700 rounded-xl px-2 text-center font-led text-lg text-white">
+                                    <span class="font-bold text-slate-400 text-xl">:</span>
+                                    <input id="inputCustomSec" type="number" min="0" max="59" value="0" class="w-20 min-h-[48px] bg-slate-800 border border-slate-700 rounded-xl px-2 text-center font-led text-lg text-white">
+                                    <button onclick="applyCustomClock()" class="flex-1 min-h-[48px] px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs sm:text-sm">ตั้งเวลานี้</button>
+                                </div>
+                                <div id="ctrlClockPresets" class="flex flex-wrap gap-1.5 mt-3"></div>
+                            </div>
+                            <div id="ctrlFootballExtra" class="hidden bg-arena-950 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between">
+                                <span class="text-xs sm:text-sm text-slate-300 font-medium">ทดเวลาบาดเจ็บ:</span>
+                                <div class="flex items-center gap-2">
+                                    <button onclick="changeStoppageTime(-1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg">-</button>
+                                    <span id="ctrlStoppageVal" class="font-led tabular-led text-xl font-bold text-amber-400 min-w-[44px] text-center">+0'</span>
+                                    <button onclick="changeStoppageTime(1)" class="w-11 h-11 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-lg">+</button>
+                                </div>
+                            </div>
+                            <div id="ctrlTimedExtra" class="hidden grid grid-cols-2 gap-2.5">
+                                <button onclick="startTimeoutCountdown()" class="min-h-[54px] px-3 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5"><i class="fa-solid fa-hourglass-half"></i><span>เวลานอก (01:00)</span></button>
+                                <button onclick="triggerManualBuzzer()" class="min-h-[54px] px-3 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5"><i class="fa-solid fa-bullhorn"></i><span>เสียงออดหมดเวลา</span></button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="ctrlSetSportNotice" class="hidden text-center py-4 px-3 rounded-xl bg-arena-950/70 border border-slate-800 text-xs sm:text-sm text-slate-400">กีฬานี้ใช้การนับคะแนนและเซตด้านบนเป็นหลัก</div>
+                </section>
+            </div>
+
+            <!-- พรีวิวสด 16:9 -->
+            <aside class="lg:col-span-4 flex flex-col gap-4">
+                <div class="bg-arena-900 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3 lg:sticky lg:top-24">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span><h3 class="font-bold text-sm text-white">พรีวิวภาพที่จะขึ้นจอใหญ่</h3></div>
+                        <button onclick="openBigScreenPopup()" class="text-xs text-emerald-400 hover:underline flex items-center gap-1"><span>เปิดจอใหญ่</span><i class="fa-solid fa-arrow-up-right-from-square text-[10px]"></i></button>
+                    </div>
+                    <div class="w-full aspect-video bg-arena-950 border-2 border-slate-700 rounded-xl overflow-hidden flex flex-col justify-between p-3 select-none shadow-inner">
+                        <div class="text-center"><span id="prevMatchTitle" class="text-[10px] text-slate-200 bg-slate-800/90 px-2.5 py-0.5 rounded-full inline-block max-w-[92%] truncate">การแข่งขันกีฬารอบชิงชนะเลิศ</span></div>
+                        <div id="prevSetsStrip" class="hidden mx-auto bg-slate-900 border border-amber-400/40 rounded-lg px-3 py-0.5 flex items-center gap-3 text-[10px]">
+                            <span class="text-slate-400">เซต</span><span id="prevHomeSets" class="font-led text-amber-400 font-bold">0</span><span class="text-sky-400 font-bold">SET <span id="prevCurSet">1</span></span><span id="prevAwaySets" class="font-led text-amber-400 font-bold">0</span>
+                        </div>
+                        <div class="grid grid-cols-3 items-center gap-1 my-auto text-center">
+                            <div class="flex flex-col items-center">
+                                <div class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center overflow-hidden mb-1"><img id="prevHomeLogo" src="" alt="" class="hidden w-full h-full object-contain"><span id="prevHomeEmoji" class="text-sm">🛡️</span></div>
+                                <div id="prevHomeName" class="text-[10px] font-bold text-white truncate w-full">ทีมเหย้า</div>
+                                <div id="prevHomeScore" class="font-led text-2xl font-black text-white">0</div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <span id="prevPeriodText" class="text-[9px] text-sky-400 font-bold mb-0.5">ครึ่งแรก</span>
+                                <div id="prevClockText" class="font-led text-sm font-black text-emerald-400 bg-slate-900 px-2 py-1 rounded border border-slate-800">00:00</div>
+                                <div id="prevServeBadge" class="hidden text-[9px] text-amber-300 font-bold mt-1"><i class="fa-solid fa-circle-dot"></i> <span id="prevServeText">เสิร์ฟซ้าย</span></div>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center overflow-hidden mb-1"><img id="prevAwayLogo" src="" alt="" class="hidden w-full h-full object-contain"><span id="prevAwayEmoji" class="text-sm">🔥</span></div>
+                                <div id="prevAwayName" class="text-[10px] font-bold text-white truncate w-full">ทีมเยือน</div>
+                                <div id="prevAwayScore" class="font-led text-2xl font-black text-white">0</div>
+                            </div>
+                        </div>
+                        <div id="prevFoulsStrip" class="hidden flex justify-between text-[9px] text-rose-400 font-bold px-2">
+                            <span>ฟาวล์: <span id="prevHomeFouls">0</span></span><span>ฟาวล์: <span id="prevAwayFouls">0</span></span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- โหมดที่ 2: หน้าจอใหญ่ (Display) -->
+    <div id="displayRoot" class="hidden min-h-screen w-full flex flex-col justify-between p-4 sm:p-7 lg:p-10 relative select-none overflow-hidden">
+        <div class="floating-bar fixed top-4 right-4 z-40 flex items-center gap-2 flex-wrap">
+            <button onclick="openRoomModal()" class="min-h-[46px] px-4 py-2 rounded-full bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-500/50 text-indigo-200 text-xs sm:text-sm font-semibold backdrop-blur-md shadow-xl flex items-center gap-2"><i class="fa-solid fa-wifi text-indigo-400"></i><span id="dispSyncLabel">เชื่อมต่อห้อง / ซิงค์</span></button>
+            <button onclick="switchToControllerMode()" class="min-h-[46px] px-4 py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-100 text-xs sm:text-sm font-medium backdrop-blur-md shadow-xl flex items-center gap-2"><i class="fa-solid fa-sliders text-amber-400"></i><span>ไปหน้าควบคุม</span></button>
+            <button onclick="toggleFullscreenMode()" class="min-h-[46px] px-4 py-2 rounded-full bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs sm:text-sm font-bold backdrop-blur-md shadow-xl flex items-center gap-2"><i class="fa-solid fa-expand"></i><span>เต็มหน้าจอ</span></button>
+        </div>
+
+        <header class="w-full flex justify-center text-center pt-1">
+            <div class="inline-flex items-center gap-3 bg-arena-900/90 border border-slate-700/80 px-6 sm:px-9 py-2.5 rounded-full shadow-2xl max-w-[92%]">
+                <span id="dispSportBadgeIcon" class="text-amber-400 text-xl sm:text-2xl"><i class="fa-regular fa-futbol"></i></span>
+                <h1 id="dispMatchTitle" class="font-bold text-lg sm:text-2xl lg:text-3xl text-white truncate">การแข่งขันกีฬารอบชิงชนะเลิศ</h1>
+            </div>
+        </header>
+
+        <section id="dispSetsBanner" class="hidden w-full max-w-4xl mx-auto my-2 sm:my-4">
+            <div class="bg-gradient-to-b from-arena-800/95 to-arena-900/95 border-2 border-amber-400/45 rounded-3xl px-6 py-3 sm:py-4 shadow-2xl relative overflow-hidden">
+                <div class="grid grid-cols-3 items-center text-center">
+                    <div><div class="text-xs sm:text-sm font-semibold text-amber-300/90">เซตที่ได้</div><div id="dispHomeSetsNum" class="font-led tabular-led text-5xl sm:text-6xl lg:text-7xl font-black text-amber-400 glow-amber leading-none mt-1">0</div></div>
+                    <div class="border-x border-slate-700/80 px-3 sm:px-6"><div class="text-xs sm:text-sm font-bold text-sky-400">เซตที่แข่งขัน</div><div class="mt-1 inline-block px-5 py-1.5 rounded-2xl bg-arena-950 border border-slate-700 font-sport font-bold text-2xl sm:text-3xl lg:text-4xl text-white">SET <span id="dispCurrentSetNum" class="text-amber-400">1</span></div></div>
+                    <div><div class="text-xs sm:text-sm font-semibold text-amber-300/90">เซตที่ได้</div><div id="dispAwaySetsNum" class="font-led tabular-led text-5xl sm:text-6xl lg:text-7xl font-black text-amber-400 glow-amber leading-none mt-1">0</div></div>
+                </div>
+            </div>
+        </section>
+
+        <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center my-auto max-w-[1600px] w-full mx-auto">
+            <!-- ฝั่งซ้าย -->
+            <div class="lg:col-span-4 h-full max-h-[640px] bg-arena-900/90 border-2 border-slate-800 rounded-[2.25rem] p-5 sm:p-8 flex flex-col items-center justify-between shadow-2xl relative overflow-hidden">
+                <div id="dispHomeBar" class="absolute inset-x-0 top-0 h-3 bg-blue-500"></div>
+                <div id="dispHomeGlow" class="absolute -top-24 inset-x-0 h-48 bg-blue-500/15 blur-3xl pointer-events-none"></div>
+                <div class="w-full flex items-center justify-between z-10 min-h-[38px]">
+                    <span class="px-3.5 py-1 rounded-xl bg-slate-800/90 text-slate-300 font-sport font-bold text-sm tracking-widest">HOME</span>
+                    <div id="dispHomeServeTag" class="hidden items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400 text-slate-950 font-bold text-sm sm:text-base"><i class="fa-solid fa-circle-dot animate-pulse"></i><span>สิทธิ์เสิร์ฟ</span></div>
+                </div>
+                <div class="w-28 h-28 sm:w-40 sm:h-40 xl:w-48 xl:h-48 rounded-[2rem] bg-arena-800/90 border-2 border-slate-700/80 flex items-center justify-center overflow-hidden shadow-2xl my-2 z-10">
+                    <img id="dispHomeLogo" src="" alt="" class="hidden w-full h-full object-contain p-3"><span id="dispHomeEmoji" class="text-6xl sm:text-7xl xl:text-8xl">🛡️</span>
+                </div>
+                <h2 id="dispHomeName" class="font-bold text-2xl sm:text-4xl xl:text-5xl text-white text-center line-clamp-1 z-10">ทีมเหย้า</h2>
+                <div class="w-full bg-arena-950 border-2 border-slate-800/90 rounded-[2rem] py-5 sm:py-7 mt-3 flex items-center justify-center shadow-inner z-10">
+                    <span id="dispHomeScore" class="font-led tabular-led text-7xl sm:text-[8.5rem] xl:text-[10.5rem] font-black text-white glow-white leading-none">0</span>
+                </div>
+                <div id="dispHomeFoulsRow" class="hidden w-full mt-4 pt-3 border-t border-slate-800 flex items-center justify-between z-10">
+                    <span id="dispHomeFoulsLabel" class="text-sm sm:text-base font-bold text-slate-300">ฟาวล์สะสม</span>
+                    <div class="flex items-center gap-2"><div id="dispHomeFoulPips" class="flex items-center gap-1.5"></div><span id="dispHomeFoulCount" class="font-led tabular-led text-2xl sm:text-3xl font-black text-rose-400 ml-1">0</span></div>
+                </div>
+            </div>
+
+            <!-- ตรงกลาง (เวลา / เซต) -->
+            <div class="lg:col-span-4 flex flex-col items-center justify-center gap-5">
+                <div class="px-6 py-2.5 rounded-2xl bg-arena-900 border-2 border-slate-700 shadow-xl"><span id="dispPeriodLabel" class="font-bold text-xl sm:text-2xl lg:text-3xl text-sky-400">ครึ่งแรก</span></div>
+                <div id="dispClockPanel" class="w-full bg-arena-950 border-2 border-slate-800 rounded-[2.25rem] p-6 sm:p-9 flex flex-col items-center justify-center shadow-2xl">
+                    <div class="flex items-center gap-2.5 mb-2 flex-wrap justify-center">
+                        <span id="dispClockPulse" class="w-3 h-3 rounded-full bg-slate-500"></span>
+                        <span class="text-xs sm:text-sm font-semibold text-slate-400">เวลาการแข่งขัน</span>
+                        <span id="dispStoppageTag" class="hidden font-led font-bold text-base sm:text-xl px-3 py-0.5 rounded-lg bg-amber-400/20 text-amber-300 border border-amber-400/40">+0'</span>
+                    </div>
+                    <div id="dispClockDigits" class="font-led tabular-led text-6xl sm:text-7xl xl:text-[5.8rem] font-black text-emerald-400 glow-emerald tracking-wider leading-none my-2">00:00</div>
+                    <div id="dispTimeoutNotice" class="hidden mt-2 px-4 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 font-bold text-sm sm:text-base animate-pulse">ขอเวลานอก (TIMEOUT)</div>
+                </div>
+                <div id="dispSetCenterPanel" class="hidden w-full bg-arena-900/90 border-2 border-slate-800 rounded-[2.25rem] p-7 sm:p-9 flex flex-col items-center text-center shadow-2xl">
+                    <span class="text-sm font-semibold text-slate-400 mb-2">ทีมที่ได้สิทธิ์เสิร์ฟ</span>
+                    <div id="dispServeHolderName" class="font-bold text-2xl sm:text-4xl text-amber-400 glow-amber">ทีมเหย้า</div>
+                </div>
+            </div>
+
+            <!-- ฝั่งขวา -->
+            <div class="lg:col-span-4 h-full max-h-[640px] bg-arena-900/90 border-2 border-slate-800 rounded-[2.25rem] p-5 sm:p-8 flex flex-col items-center justify-between shadow-2xl relative overflow-hidden">
+                <div id="dispAwayBar" class="absolute inset-x-0 top-0 h-3 bg-rose-500"></div>
+                <div id="dispAwayGlow" class="absolute -top-24 inset-x-0 h-48 bg-rose-500/15 blur-3xl pointer-events-none"></div>
+                <div class="w-full flex items-center justify-between z-10 min-h-[38px]">
+                    <span class="px-3.5 py-1 rounded-xl bg-slate-800/90 text-slate-300 font-sport font-bold text-sm tracking-widest">AWAY</span>
+                    <div id="dispAwayServeTag" class="hidden items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400 text-slate-950 font-bold text-sm sm:text-base"><i class="fa-solid fa-circle-dot animate-pulse"></i><span>สิทธิ์เสิร์ฟ</span></div>
+                </div>
+                <div class="w-28 h-28 sm:w-40 sm:h-40 xl:w-48 xl:h-48 rounded-[2rem] bg-arena-800/90 border-2 border-slate-700/80 flex items-center justify-center overflow-hidden shadow-2xl my-2 z-10">
+                    <img id="dispAwayLogo" src="" alt="" class="hidden w-full h-full object-contain p-3"><span id="dispAwayEmoji" class="text-6xl sm:text-7xl xl:text-8xl">🔥</span>
+                </div>
+                <h2 id="dispAwayName" class="font-bold text-2xl sm:text-4xl xl:text-5xl text-white text-center line-clamp-1 z-10">ทีมเยือน</h2>
+                <div class="w-full bg-arena-950 border-2 border-slate-800/90 rounded-[2rem] py-5 sm:py-7 mt-3 flex items-center justify-center shadow-inner z-10">
+                    <span id="dispAwayScore" class="font-led tabular-led text-7xl sm:text-[8.5rem] xl:text-[10.5rem] font-black text-white glow-white leading-none">0</span>
+                </div>
+                <div id="dispAwayFoulsRow" class="hidden w-full mt-4 pt-3 border-t border-slate-800 flex items-center justify-between z-10">
+                    <span id="dispAwayFoulsLabel" class="text-sm sm:text-base font-bold text-slate-300">ฟาวล์สะสม</span>
+                    <div class="flex items-center gap-2"><div id="dispAwayFoulPips" class="flex items-center gap-1.5"></div><span id="dispAwayFoulCount" class="font-led tabular-led text-2xl sm:text-3xl font-black text-rose-400 ml-1">0</span></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- โมดอลเชื่อมต่อข้ามเครื่อง -->
+    <div id="roomModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-arena-900 border border-indigo-500/40 rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 class="font-bold text-lg text-white flex items-center gap-2"><i class="fa-solid fa-wifi text-indigo-400"></i><span>เชื่อมต่อและทดสอบข้ามเครื่อง</span></h3>
+                <button onclick="closeRoomModal()" class="w-10 h-10 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="mt-4 space-y-4">
+                <div class="bg-arena-950 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-bold text-sky-400">เครื่องควบคุม (สร้างห้อง)</span>
+                        <span id="hostRoomStatus" class="text-xs text-slate-400">ยังไม่สร้างห้อง</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2.5 flex-wrap">
+                        <div class="bg-slate-900 border border-slate-700 rounded-xl px-4 py-2 text-center min-w-[115px]">
+                            <div class="text-[10px] text-slate-400">รหัสห้อง</div>
+                            <div id="generatedRoomCode" class="font-led text-2xl font-black text-amber-400 tracking-widest">----</div>
+                        </div>
+                        <button onclick="createHostRoom()" class="flex-1 min-h-[48px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs sm:text-sm"><i class="fa-solid fa-tower-broadcast mr-1"></i>สร้างรหัสห้อง</button>
+                        <button onclick="copyRoomLink()" class="min-h-[48px] px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold"><i class="fa-solid fa-copy mr-1"></i>ลิงก์จอใหญ่</button>
+                    </div>
+                    <div class="mt-2.5 flex items-center gap-2">
+                        <button onclick="sendPingTest()" class="flex-1 min-h-[42px] rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-xs font-bold"><i class="fa-solid fa-bolt mr-1"></i>ทดสอบส่งสัญญาณ (Ping)</button>
+                        <button onclick="triggerManualBuzzer()" class="min-h-[42px] px-3 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/40 text-amber-200 text-xs font-bold"><i class="fa-solid fa-bullhorn mr-1"></i>เทสต์ออด</button>
+                    </div>
+                </div>
+
+                <div class="bg-arena-950 border border-slate-800 rounded-2xl p-4">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-xs font-bold text-emerald-400">อีกเครื่องที่ขึ้นจอใหญ่ (เข้าร่วมห้อง)</span>
+                        <span id="joinRoomStatus" class="text-xs text-slate-400">ยังไม่เชื่อมต่อ</span>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                        <input id="inputJoinRoomCode" type="text" maxlength="4" inputmode="numeric" placeholder="0000" class="w-32 min-h-[48px] bg-slate-900 border border-slate-700 rounded-xl px-3 text-center font-led text-xl font-bold text-white tracking-widest focus:border-emerald-400 focus:outline-none">
+                        <button onclick="joinHostRoom()" class="flex-1 min-h-[48px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm"><i class="fa-solid fa-link mr-1"></i>เชื่อมต่อจอใหญ่</button>
+                    </div>
+                </div>
+
+                <div class="bg-arena-950 border border-slate-800 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 mb-1 flex items-center justify-between">
+                        <span>บันทึกการเชื่อมต่อ (Connection Log)</span>
+                        <button onclick="clearConnLog()" class="text-slate-500 hover:text-slate-300">ล้าง</button>
+                    </div>
+                    <div id="connLogBox" class="h-24 overflow-y-auto font-mono text-[11px] text-slate-300 space-y-1"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- โมดอลปรับแต่งทีม / รีเซ็ต / ช่วยเหลือ -->
+    <div id="teamModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-arena-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 id="teamModalHeading" class="font-bold text-lg text-white">ปรับแต่งทีม</h3>
+                <button onclick="closeTeamModal()" class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="mt-4 space-y-4">
+                <div><label class="block text-xs text-slate-400 mb-1">ชื่อทีม</label><input id="modalTeamName" type="text" maxlength="24" class="w-full min-h-[46px] bg-arena-950 border border-slate-700 rounded-xl px-3.5 py-2 text-white font-bold"></div>
+                <div class="flex items-center gap-2.5">
+                    <label class="flex-1 min-h-[54px] cursor-pointer bg-slate-800 hover:bg-slate-700 border border-dashed border-slate-600 rounded-2xl p-3 text-center flex flex-col items-center justify-center"><span class="text-xs text-amber-300 font-semibold"><i class="fa-solid fa-upload mr-1"></i>เลือกรูปโลโก้</span><input type="file" accept="image/*" class="hidden" onchange="onLogoFileSelected(event)"></label>
+                    <button onclick="removeTeamLogo()" class="min-h-[54px] px-4 rounded-2xl bg-rose-950/60 border border-rose-800/60 text-rose-200 text-xs font-semibold"><i class="fa-solid fa-trash"></i> ลบรูป</button>
+                </div>
+                <div id="emojiPickerGrid" class="grid grid-cols-6 gap-2"></div>
+                <div id="colorPickerGrid" class="flex flex-wrap gap-2.5"></div>
+            </div>
+            <div class="mt-6 flex justify-end"><button onclick="closeTeamModal()" class="min-h-[48px] px-6 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-sm">เสร็จสิ้น</button></div>
+        </div>
+    </div>
+
+    <div id="resetModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-arena-900 border border-slate-700 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl">
+            <h3 class="font-bold text-lg text-white mb-1">ยืนยันการรีเซ็ต?</h3>
+            <p class="text-xs text-slate-400 mb-5">คะแนน เซต ฟาวล์ และเวลาของกีฬาที่เลือกอยู่จะถูกรีเซ็ตทั้งหมด</p>
+            <div class="grid grid-cols-2 gap-2.5">
+                <button onclick="closeResetConfirm()" class="min-h-[48px] rounded-xl bg-slate-800 text-slate-200 text-sm">ยกเลิก</button>
+                <button onclick="performReset()" class="min-h-[48px] rounded-xl bg-rose-600 text-white text-sm font-bold">ยืนยันรีเซ็ต</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="helpModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-arena-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 class="font-bold text-lg text-white">คีย์บอร์ดลัด</h3>
+                <button onclick="closeHelpModal()" class="w-10 h-10 rounded-full bg-slate-800 text-slate-300 flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="mt-4 space-y-2 text-sm text-slate-300">
+                <div class="flex justify-between"><span>เริ่ม/หยุดเวลา</span><kbd class="px-2 bg-slate-800 rounded text-amber-400">Space</kbd></div>
+                <div class="flex justify-between"><span>ทีมซ้าย + / -</span><kbd class="px-2 bg-slate-800 rounded text-sky-400">Q / A</kbd></div>
+                <div class="flex justify-between"><span>ทีมขวา + / -</span><kbd class="px-2 bg-slate-800 rounded text-rose-400">P / L</kbd></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ค่าคงที่สำหรับซิงค์ในเครื่องและ PeerJS
+        const STORAGE_KEY = 'proarena_th_scoreboard_v3';
+        const BROADCAST_NAME = 'proarena_th_broadcast_v3';
+        const broadcast = ('BroadcastChannel' in window) ? new BroadcastChannel(BROADCAST_NAME) : null;
+
+        const PEER_CONFIG = {}; // ใช้ค่าเริ่มต้นของ PeerJS ซึ่งมีทั้ง STUN และ TURN
+        let joinRetryTimer = null;
+
+        // กติกาและค่าเริ่มต้นของ 5 ชนิดกีฬา
+        const SPORTS = {
+            football: { title: 'ฟุตบอล', icon: 'fa-regular fa-futbol', hasClock: true, clockMode: 'up', defaultSec: 0, hasSets: false, hasFouls: false, hasStoppage: true, hasPlus2: false, hasBuzzerControls: false, foulLabel: 'ฟาวล์รวม', periods: ['ครึ่งแรก', 'พักครึ่ง', 'ครึ่งหลัง', 'ต่อเวลาพิเศษ', 'ดวลจุดโทษ'], presets: [{ label: '00:00', m: 0, s: 0 }, { label: '45:00', m: 45, s: 0 }, { label: '90:00', m: 90, s: 0 }] },
+            futsal: { title: 'ฟุตซอล', icon: 'fa-solid fa-stopwatch', hasClock: true, clockMode: 'down', defaultSec: 20 * 60, hasSets: false, hasFouls: true, hasStoppage: false, hasPlus2: false, hasBuzzerControls: true, foulLabel: 'ฟาวล์รวม (สะสม 1–5):', periods: ['ครึ่งแรก', 'พักครึ่ง', 'ครึ่งหลัง', 'ต่อเวลาพิเศษ'], presets: [{ label: '20:00', m: 20, s: 0 }, { label: '15:00', m: 15, s: 0 }, { label: '10:00', m: 10, s: 0 }, { label: '01:00 (เวลานอก)', m: 1, s: 0 }] },
+            chairball: { title: 'แชร์บอล', icon: 'fa-solid fa-basketball', hasClock: true, clockMode: 'down', defaultSec: 15 * 60, hasSets: false, hasFouls: true, hasStoppage: false, hasPlus2: true, hasBuzzerControls: true, foulLabel: 'ฟาวล์ / ใบเตือน:', periods: ['ครึ่งแรก', 'พักครึ่ง', 'ครึ่งหลัง', 'ต่อเวลาพิเศษ'], presets: [{ label: '15:00', m: 15, s: 0 }, { label: '12:00', m: 12, s: 0 }, { label: '10:00', m: 10, s: 0 }, { label: '01:00 (เวลานอก)', m: 1, s: 0 }] },
+            takraw: { title: 'ตะกร้อ', icon: 'fa-solid fa-volleyball', hasClock: false, hasSets: true, hasFouls: false, hasStoppage: false, hasPlus2: false, hasBuzzerControls: false, periods: ['ชุดเดี่ยว (3 เซต)', 'ทีมชุด'] },
+            volleyball: { title: 'วอลเลย์บอล', icon: 'fa-solid fa-medal', hasClock: false, hasSets: true, hasFouls: false, hasStoppage: false, hasPlus2: false, hasBuzzerControls: false, periods: ['ดีที่สุด 3 ใน 5 เซต', 'ดีที่สุด 2 ใน 3 เซต'] }
+        };
+
+        const TEAM_PALETTE = [
+            { name: 'น้ำเงิน', hex: '#2563eb', glow: 'rgba(37, 99, 235, 0.22)' },
+            { name: 'แดง', hex: '#e11d48', glow: 'rgba(225, 29, 72, 0.22)' },
+            { name: 'เหลืองทอง', hex: '#eab308', glow: 'rgba(234, 179, 8, 0.22)' },
+            { name: 'เขียว', hex: '#10b981', glow: 'rgba(16, 185, 129, 0.22)' },
+            { name: 'ส้ม', hex: '#f97316', glow: 'rgba(249, 115, 22, 0.22)' },
+            { name: 'ม่วง', hex: '#9333ea', glow: 'rgba(147, 51, 234, 0.22)' }
+        ];
+        const EMOJI_CHOICES = ['🛡️', '🔥', '⚡', '🐉', '👑', '⭐', '🏆', '⚽', '🏀', '🏐', '🦅', '🦁'];
+
+        function createInitialState() {
+            return {
+                matchTitle: 'การแข่งขันกีฬารอบชิงชนะเลิศ',
+                currentSport: 'football',
+                clockRunning: false,
+                isTimeout: false,
+                autoServeOnScore: true,
+                teams: {
+                    home: { name: 'ทีมเหย้า', logoDataUrl: '', emoji: '🛡️', colorIdx: 0 },
+                    away: { name: 'ทีมเยือน', logoDataUrl: '', emoji: '🔥', colorIdx: 1 }
+                },
+                dataBySport: {
+                    football: { homeScore: 0, awayScore: 0, seconds: 0, startSeconds: 0, periodIdx: 0, stoppageMin: 0 },
+                    futsal: { homeScore: 0, awayScore: 0, seconds: 20 * 60, startSeconds: 20 * 60, periodIdx: 0, homeFouls: 0, awayFouls: 0 },
+                    chairball: { homeScore: 0, awayScore: 0, seconds: 15 * 60, startSeconds: 15 * 60, periodIdx: 0, homeFouls: 0, awayFouls: 0 },
+                    takraw: { homeScore: 0, awayScore: 0, homeSets: 0, awaySets: 0, currentSet: 1, serve: 'home', periodIdx: 0 },
+                    volleyball: { homeScore: 0, awayScore: 0, homeSets: 0, awaySets: 0, currentSet: 1, serve: 'home', periodIdx: 0 }
+                }
+            };
+        }
+
+        let scoreboardState = loadInitialState();
+        let viewMode = detectInitialViewMode();
+        let clockTicker = null;
+        let editingSide = 'home';
+        let setWinHistory = null;
+        let lastRenderedHomeScore = null;
+        let lastRenderedAwayScore = null;
+
+        // ตัวแปรสำหรับ PeerJS
+        let peer = null;
+        let hostConns = [];
+        let clientConn = null;
+        let activeRoomCode = '';
+
+        function logConn(msg) {
+            const box = document.getElementById('connLogBox');
+            if (!box) return;
+            const time = new Date().toLocaleTimeString('th-TH', { hour12: false });
+            const line = document.createElement('div');
+            line.textContent = `[${time}] ${msg}`;
+            box.appendChild(line);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function clearConnLog() {
+            const box = document.getElementById('connLogBox');
+            if (box) box.innerHTML = '';
+        }
+
+        function detectInitialViewMode() {
+            const params = new URLSearchParams(window.location.search);
+            const roomParam = params.get('room');
+            if (roomParam && /^\d{4}$/.test(roomParam)) {
+                setTimeout(() => {
+                    const input = document.getElementById('inputJoinRoomCode');
+                    if (input) {
+                        input.value = roomParam;
+                        joinHostRoom();
+                    }
+                }, 400);
+            }
+            if (window.location.hash === '#display' || params.get('view') === 'display') return 'display';
+            return 'controller';
+        }
+
+        function loadInitialState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    const def = createInitialState();
+                    return Object.assign(def, parsed, {
+                        teams: Object.assign(def.teams, parsed.teams || {}),
+                        dataBySport: Object.assign(def.dataBySport, parsed.dataBySport || {})
+                    });
+                }
+            } catch (e) {}
+            return createInitialState();
+        }
+
+        // สร้างเสียงออดด้วย Web Audio API
+        let audioCtx = null;
+        function playStadiumBuzzer() {
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!AudioContextClass) return;
+                if (!audioCtx) audioCtx = new AudioContextClass();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(145, now);
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.exponentialRampToValueAtTime(0.25, now + 0.05);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.1);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 1.15);
+            } catch (e) {}
+        }
+
+        function triggerManualBuzzer() {
+            playStadiumBuzzer();
+            pushStateToScreens('BUZZER');
+            showToast('ส่งเสียงออดหมดเวลาแล้ว');
+        }
+
+        function sendPingTest() {
+            const payload = { type: 'PING_TEST', fromTime: Date.now() };
+            let sent = 0;
+            hostConns.forEach(c => { if (c && c.open) { c.send(payload); sent++; } });
+            if (clientConn && clientConn.open) { clientConn.send(payload); sent++; }
+            if (broadcast) broadcast.postMessage(payload);
+            logConn(`ส่ง Ping ไปยังเครื่องที่เชื่อม (${sent} ช่องทาง Peer)`);
+            showToast(sent > 0 ? `ส่ง Ping ไปยัง ${sent} เครื่องแล้ว` : 'ส่ง Ping ผ่าน BroadcastChannel แล้ว');
+        }
+
+        function copyRoomLink() {
+            if (!activeRoomCode) {
+                showToast('กรุณาสร้างรหัสห้องก่อน');
+                return;
+            }
+            const url = new URL(window.location.href);
+            url.searchParams.set('view', 'display');
+            url.searchParams.set('room', activeRoomCode);
+            url.hash = '#display';
+            const text = url.toString();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => showToast('คัดลอกลิงก์ห้องจอใหญ่แล้ว')).catch(() => fallbackCopy(text));
+            } else {
+                fallbackCopy(text);
+            }
+        }
+
+        function fallbackCopy(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('คัดลอกลิงก์ห้องจอใหญ่แล้ว');
+            } catch (e) {
+                showToast(text);
+            }
+        }
+
+        function pushStateToScreens(signalEvent = null) {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(scoreboardState)); } catch (e) {}
+            const message = { type: 'SCOREBOARD_UPDATE', state: scoreboardState, signal: signalEvent };
+            if (broadcast) broadcast.postMessage(message);
+            hostConns.forEach(c => { if (c && c.open) { try { c.send(message); } catch (e) {} } });
+            renderUI(signalEvent);
+        }
+
+        if (broadcast) {
+            broadcast.onmessage = (ev) => {
+                if (!ev.data) return;
+                if (ev.data.type === 'SCOREBOARD_UPDATE') {
+                    scoreboardState = ev.data.state;
+                    renderUI(ev.data.signal);
+                } else if (ev.data.type === 'PING_TEST') {
+                    logConn('ได้รับ Ping ผ่าน BroadcastChannel');
+                    showToast('ทดสอบสำเร็จ: รับสัญญาณ Ping แล้ว');
+                }
+            };
+        }
+
+        window.addEventListener('storage', (ev) => {
+            if (ev.key === STORAGE_KEY && ev.newValue) {
+                try { scoreboardState = JSON.parse(ev.newValue); renderUI(); } catch (e) {}
+            }
+        });
+
+        function openRoomModal() { document.getElementById('roomModal').classList.remove('hidden'); }
+        function closeRoomModal() { document.getElementById('roomModal').classList.add('hidden'); }
+
+        function createHostRoom(reuseCode) {
+            if (typeof Peer === 'undefined') { showToast('ไม่พบ PeerJS'); return; }
+            clearTimeout(joinRetryTimer);
+            if (peer) { try { peer.destroy(); } catch (e) {} }
+            hostConns = [];
+            const code = typeof reuseCode === 'string' ? reuseCode : String(Math.floor(1000 + Math.random() * 9000));
+            try { sessionStorage.setItem('proarena_host_room', code); } catch (e) {}
+            activeRoomCode = code;
+            document.getElementById('generatedRoomCode').textContent = code;
+            document.getElementById('hostRoomStatus').textContent = 'กำลังเปิดห้อง...';
+            logConn(`กำลังเปิดห้อง ${code}...`);
+
+            peer = new Peer('proarena-th-' + code, PEER_CONFIG);
+            peer.on('open', () => {
+                document.getElementById('hostRoomStatus').innerHTML = '<span class="text-emerald-400 font-bold">เปิดห้องแล้ว</span>';
+                document.getElementById('syncStatusText').textContent = `ห้อง ${code} พร้อมส่งสัญญาณ`;
+                logConn(`เปิดห้อง ${code} สำเร็จ รออีกเครื่องเชื่อมต่อ`);
+                showToast(`สร้างรหัสห้อง ${code} แล้ว`);
+            });
+
+            const hostPeer = peer;
+            peer.on('disconnected', () => { if (peer === hostPeer && !hostPeer.destroyed) hostPeer.reconnect(); });
+
+            peer.on('connection', (conn) => {
+                hostConns.push(conn);
+                logConn(`มีเครื่องขอเชื่อมต่อ (${conn.peer})`);
+                conn.on('open', () => {
+                    document.getElementById('hostRoomStatus').innerHTML = `<span class="text-emerald-400 font-bold">เชื่อมต่อแล้ว (${hostConns.length} จอ)</span>`;
+                    document.getElementById('syncStatusText').textContent = `ซิงค์จอใหญ่แล้ว (ห้อง ${code})`;
+                    logConn(`เชื่อมต่อสำเร็จ! รวม ${hostConns.length} จอ`);
+                    conn.send({ type: 'SCOREBOARD_UPDATE', state: scoreboardState, signal: null });
+                    showToast('เครื่องจอใหญ่เชื่อมต่อสำเร็จ!');
+                });
+                conn.on('data', (d) => {
+                    if (d && d.type === 'PING_TEST') logConn(`ได้รับ Ping จากจอใหญ่ (${Date.now() - d.fromTime} ms)`);
+                });
+                conn.on('close', () => {
+                    hostConns = hostConns.filter(item => item !== conn);
+                    logConn('เครื่องจอใหญ่ตัดการเชื่อมต่อ');
+                });
+            });
+
+            peer.on('error', (err) => {
+                document.getElementById('hostRoomStatus').innerHTML = '<span class="text-rose-400">เปิดห้องไม่สำเร็จ</span>';
+                logConn(`ผิดพลาด (Host): ${err.type || err.message}`);
+                if (err.type === 'unavailable-id' && peer === hostPeer) setTimeout(() => { if (peer === hostPeer) createHostRoom(code); }, 3000);
+            });
+        }
+
+        function joinHostRoom() {
+            clearTimeout(joinRetryTimer);
+            const code = (document.getElementById('inputJoinRoomCode').value || '').trim();
+            if (!/^\d{4}$/.test(code)) { showToast('กรุณากรอกรหัส 4 หลัก'); return; }
+            if (typeof Peer === 'undefined') { showToast('ไม่พบ PeerJS'); return; }
+            if (peer) { try { peer.destroy(); } catch (e) {} }
+
+            document.getElementById('joinRoomStatus').textContent = 'กำลังเชื่อมต่อ...';
+            logConn(`กำลังเชื่อมต่อไปยังห้อง ${code}...`);
+            peer = new Peer(PEER_CONFIG);
+            const myPeer = peer;
+            const retry = () => {
+                if (peer !== myPeer) return;
+                clearTimeout(joinRetryTimer);
+                logConn('จะลองเชื่อมต่อใหม่ใน 3 วินาที');
+                joinRetryTimer = setTimeout(() => { if (peer === myPeer) joinHostRoom(); }, 3000);
+            };
+            // ถ้าต่อไม่ติดภายใน 15 วินาที ให้ลองใหม่
+            joinRetryTimer = setTimeout(() => { if (peer === myPeer && !(clientConn && clientConn.open)) joinHostRoom(); }, 15000);
+
+            peer.on('open', () => {
+                const conn = peer.connect('proarena-th-' + code, { reliable: true });
+                clientConn = conn;
+                conn.on('open', () => {
+                    clearTimeout(joinRetryTimer);
+                    document.getElementById('joinRoomStatus').innerHTML = '<span class="text-emerald-400 font-bold">เชื่อมต่อสำเร็จ</span>';
+                    document.getElementById('dispSyncLabel').textContent = `เชื่อมต่อห้อง ${code}`;
+                    logConn(`เชื่อมต่อห้อง ${code} สำเร็จ`);
+                    closeRoomModal();
+                    switchToDisplayMode();
+                    showToast(`เชื่อมต่อห้อง ${code} สำเร็จ!`);
+                });
+                conn.on('data', (payload) => {
+                    if (!payload) return;
+                    if (payload.type === 'SCOREBOARD_UPDATE') {
+                        scoreboardState = payload.state;
+                        renderUI(payload.signal);
+                    } else if (payload.type === 'PING_TEST') {
+                        const rtt = Date.now() - payload.fromTime;
+                        logConn(`รับ Ping จากเครื่องควบคุม (${rtt} ms)`);
+                        showToast(`ทดสอบสำเร็จ: Ping ${rtt} ms`);
+                        conn.send({ type: 'PING_TEST', fromTime: payload.fromTime });
+                    }
+                });
+                conn.on('close', () => {
+                    document.getElementById('dispSyncLabel').textContent = 'การเชื่อมต่อหลุด';
+                    logConn('การเชื่อมต่อหลุด');
+                    retry();
+                });
+            });
+
+            peer.on('error', (err) => {
+                document.getElementById('joinRoomStatus').innerHTML = '<span class="text-rose-400">เชื่อมต่อไม่สำเร็จ กำลังลองใหม่</span>';
+                logConn(`ผิดพลาด (Client): ${err.type || err.message}`);
+                retry();
+            });
+        }
+
+        window.addEventListener('load', () => {
+            if (new URLSearchParams(window.location.search).get('room') || window.location.hash === '#display') return;
+            let saved = null;
+            try { saved = sessionStorage.getItem('proarena_host_room'); } catch (e) {}
+            if (saved) createHostRoom(saved);
+        });
+
+        function switchToDisplayMode() {
+            viewMode = 'display';
+            window.location.hash = '#display';
+            document.getElementById('controllerRoot').classList.add('hidden');
+            document.getElementById('displayRoot').classList.remove('hidden');
+            enableAutoHideCursor();
+            renderUI();
+        }
+        function switchToControllerMode() {
+            viewMode = 'controller';
+            window.location.hash = '';
+            document.body.classList.remove('cursor-idle');
+            document.getElementById('displayRoot').classList.add('hidden');
+            document.getElementById('controllerRoot').classList.remove('hidden');
+            renderUI();
+        }
+        function openBigScreenPopup() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('view', 'display');
+            url.hash = '#display';
+            const popup = window.open(url.toString(), 'ProArenaBigScreenTH', 'width=1366,height=768');
+            if (popup) setTimeout(() => pushStateToScreens(), 350);
+            else showToast('กดปุ่มขยายเต็มจอข้างๆ เพื่อสลับโหมดในหน้านี้แทนได้');
+        }
+        function toggleFullscreenMode() {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+            else document.exitFullscreen();
+        }
+
+        let idleTimeoutId = null;
+        function enableAutoHideCursor() {
+            const onMove = () => {
+                document.body.classList.remove('cursor-idle');
+                clearTimeout(idleTimeoutId);
+                if (viewMode === 'display') idleTimeoutId = setTimeout(() => document.body.classList.add('cursor-idle'), 3000);
+            };
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('touchstart', onMove);
+            onMove();
+        }
+
+        function selectSport(k) { if (!SPORTS[k]) return; stopClock(); scoreboardState.isTimeout = false; scoreboardState.currentSport = k; pushStateToScreens(); }
+        function changeTeamScore(side, delta) {
+            const sport = scoreboardState.currentSport;
+            const cfg = SPORTS[sport];
+            const data = scoreboardState.dataBySport[sport];
+            const prop = side === 'home' ? 'homeScore' : 'awayScore';
+            data[prop] = Math.max(0, data[prop] + delta);
+            if (cfg.hasSets && delta > 0 && scoreboardState.autoServeOnScore) data.serve = side;
+            pushStateToScreens();
+        }
+        function adjustSetsWon(side, d) { const data = scoreboardState.dataBySport[scoreboardState.currentSport]; if (!SPORTS[scoreboardState.currentSport].hasSets) return; const p = side === 'home' ? 'homeSets' : 'awaySets'; data[p] = Math.max(0, data[p] + d); pushStateToScreens(); }
+        function adjustCurrentSet(d) { const data = scoreboardState.dataBySport[scoreboardState.currentSport]; if (!SPORTS[scoreboardState.currentSport].hasSets) return; data.currentSet = Math.max(1, Math.min(9, data.currentSet + d)); pushStateToScreens(); }
+        function winSetAndResetPoints(side) {
+            const sport = scoreboardState.currentSport; if (!SPORTS[sport].hasSets) return; const data = scoreboardState.dataBySport[sport];
+            setWinHistory = { sport, homeScore: data.homeScore, awayScore: data.awayScore, homeSets: data.homeSets, awaySets: data.awaySets, currentSet: data.currentSet };
+            if (side === 'home') data.homeSets += 1; else data.awaySets += 1;
+            data.homeScore = 0; data.awayScore = 0; data.currentSet += 1;
+            pushStateToScreens();
+        }
+        function undoSetWin() {
+            if (!setWinHistory || setWinHistory.sport !== scoreboardState.currentSport) return;
+            const data = scoreboardState.dataBySport[scoreboardState.currentSport];
+            Object.assign(data, setWinHistory); setWinHistory = null; pushStateToScreens();
+        }
+        function setServeSide(side) { if (SPORTS[scoreboardState.currentSport].hasSets) { scoreboardState.dataBySport[scoreboardState.currentSport].serve = side; pushStateToScreens(); } }
+        function switchServeSide() { if (SPORTS[scoreboardState.currentSport].hasSets) { const d = scoreboardState.dataBySport[scoreboardState.currentSport]; d.serve = d.serve === 'home' ? 'away' : 'home'; pushStateToScreens(); } }
+        function toggleAutoServe(c) { scoreboardState.autoServeOnScore = Boolean(c); pushStateToScreens(); }
+        function changeFouls(side, d) {
+            const sport = scoreboardState.currentSport; if (!SPORTS[sport].hasFouls) return;
+            const data = scoreboardState.dataBySport[sport]; const p = side === 'home' ? 'homeFouls' : 'awayFouls';
+            data[p] = Math.max(0, Math.min(9, data[p] + d)); pushStateToScreens();
+        }
+
+        function toggleClock() { scoreboardState.clockRunning ? stopClock() : startClock(); }
+        function startClock() {
+            const sport = scoreboardState.currentSport, cfg = SPORTS[sport];
+            if (!cfg.hasClock || scoreboardState.clockRunning) return;
+            const data = scoreboardState.dataBySport[sport];
+            if (cfg.clockMode === 'down' && data.seconds <= 0) { showToast('กรุณาตั้งเวลาก่อน'); return; }
+            scoreboardState.clockRunning = true; pushStateToScreens();
+            clearInterval(clockTicker);
+            clockTicker = setInterval(() => {
+                const s = scoreboardState.currentSport, c = SPORTS[s], d = scoreboardState.dataBySport[s];
+                if (c.clockMode === 'up') { d.seconds += 1; pushStateToScreens(); }
+                else if (d.seconds > 0) {
+                    d.seconds -= 1;
+                    if (d.seconds === 0) { scoreboardState.clockRunning = false; scoreboardState.isTimeout = false; clearInterval(clockTicker); playStadiumBuzzer(); pushStateToScreens('BUZZER'); }
+                    else pushStateToScreens();
+                }
+            }, 1000);
+        }
+        function stopClock() { scoreboardState.clockRunning = false; clearInterval(clockTicker); clockTicker = null; pushStateToScreens(); }
+        function resetClockToStart() { stopClock(); scoreboardState.isTimeout = false; const d = scoreboardState.dataBySport[scoreboardState.currentSport]; d.seconds = d.startSeconds; pushStateToScreens(); }
+        function setClockDuration(m, s, timeoutFlag = false) { stopClock(); scoreboardState.isTimeout = Boolean(timeoutFlag); const total = Math.max(0, m * 60 + s); const d = scoreboardState.dataBySport[scoreboardState.currentSport]; d.seconds = total; d.startSeconds = total; pushStateToScreens(); }
+        function applyCustomClock() { const m = Math.max(0, Math.min(199, parseInt(document.getElementById('inputCustomMin').value, 10) || 0)); const s = Math.max(0, Math.min(59, parseInt(document.getElementById('inputCustomSec').value, 10) || 0)); setClockDuration(m, s, false); }
+        function startTimeoutCountdown() { setClockDuration(1, 0, true); startClock(); }
+        function changeStoppageTime(d) { const data = scoreboardState.dataBySport.football; data.stoppageMin = Math.max(0, Math.min(30, data.stoppageMin + d)); pushStateToScreens(); }
+        function formatClock(t) { const s = Math.max(0, Math.floor(t)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+
+        function openTeamCustomizer(side) {
+            editingSide = side; const team = scoreboardState.teams[side];
+            document.getElementById('teamModalHeading').textContent = side === 'home' ? 'ปรับแต่งทีมฝั่งซ้าย' : 'ปรับแต่งทีมฝั่งขวา';
+            const nameEl = document.getElementById('modalTeamName'); nameEl.value = team.name;
+            nameEl.oninput = (e) => { team.name = e.target.value || (side === 'home' ? 'ทีมเหย้า' : 'ทีมเยือน'); pushStateToScreens(); };
+            const eg = document.getElementById('emojiPickerGrid'); eg.innerHTML = '';
+            EMOJI_CHOICES.forEach(em => {
+                const b = document.createElement('button'); b.type = 'button'; b.className = `h-11 rounded-xl border text-xl ${!team.logoDataUrl && team.emoji === em ? 'bg-amber-400/20 border-amber-400' : 'bg-slate-800 border-slate-700'}`;
+                b.textContent = em; b.onclick = () => { team.logoDataUrl = ''; team.emoji = em; pushStateToScreens(); openTeamCustomizer(side); }; eg.appendChild(b);
+            });
+            const cg = document.getElementById('colorPickerGrid'); cg.innerHTML = '';
+            TEAM_PALETTE.forEach((col, idx) => {
+                const b = document.createElement('button'); b.type = 'button'; b.className = `w-9 h-9 rounded-full border-2 ${team.colorIdx === idx ? 'scale-110 border-white ring-2 ring-amber-400' : 'border-transparent'}`;
+                b.style.backgroundColor = col.hex; b.onclick = () => { team.colorIdx = idx; pushStateToScreens(); openTeamCustomizer(side); }; cg.appendChild(b);
+            });
+            document.getElementById('teamModal').classList.remove('hidden');
+        }
+        function closeTeamModal() { document.getElementById('teamModal').classList.add('hidden'); }
+        function onLogoFileSelected(event) {
+            const file = event.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas'); const MAX = 240;
+                    let w = img.width, h = img.height;
+                    if (w > h && w > MAX) { h = Math.round(h * MAX / w); w = MAX; } else if (h > MAX) { w = Math.round(w * MAX / h); h = MAX; }
+                    canvas.width = w; canvas.height = h; canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    scoreboardState.teams[editingSide].logoDataUrl = canvas.toDataURL('image/png', 0.85);
+                    pushStateToScreens(); openTeamCustomizer(editingSide);
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file); event.target.value = '';
+        }
+        function removeTeamLogo() { scoreboardState.teams[editingSide].logoDataUrl = ''; pushStateToScreens(); openTeamCustomizer(editingSide); }
+        function swapTeams() {
+            const th = Object.assign({}, scoreboardState.teams.home); scoreboardState.teams.home = Object.assign({}, scoreboardState.teams.away); scoreboardState.teams.away = th;
+            Object.values(scoreboardState.dataBySport).forEach(item => {
+                [item.homeScore, item.awayScore] = [item.awayScore, item.homeScore];
+                if (item.homeSets !== undefined) [item.homeSets, item.awaySets] = [item.awaySets, item.homeSets];
+                if (item.homeFouls !== undefined) [item.homeFouls, item.awayFouls] = [item.awayFouls, item.homeFouls];
+                if (item.serve !== undefined) item.serve = item.serve === 'home' ? 'away' : 'home';
+            });
+            pushStateToScreens();
+        }
+        function openResetConfirm() { document.getElementById('resetModal').classList.remove('hidden'); }
+        function closeResetConfirm() { document.getElementById('resetModal').classList.add('hidden'); }
+        function performReset() {
+            stopClock(); scoreboardState.isTimeout = false;
+            const sport = scoreboardState.currentSport, cfg = SPORTS[sport], d = scoreboardState.dataBySport[sport];
+            d.homeScore = 0; d.awayScore = 0; d.periodIdx = 0;
+            if (cfg.hasClock) { d.seconds = cfg.defaultSec; d.startSeconds = cfg.defaultSec; }
+            if (cfg.hasStoppage) d.stoppageMin = 0;
+            if (cfg.hasFouls) { d.homeFouls = 0; d.awayFouls = 0; }
+            if (cfg.hasSets) { d.homeSets = 0; d.awaySets = 0; d.currentSet = 1; d.serve = 'home'; }
+            closeResetConfirm(); pushStateToScreens();
+        }
+        function openHelpModal() { document.getElementById('helpModal').classList.remove('hidden'); }
+        function closeHelpModal() { document.getElementById('helpModal').classList.add('hidden'); }
+
+        function applyLogoOrEmoji(imgId, emojiId, team) {
+            const img = document.getElementById(imgId), em = document.getElementById(emojiId);
+            if (!img || !em) return;
+            if (team.logoDataUrl) { img.src = team.logoDataUrl; img.classList.remove('hidden'); em.classList.add('hidden'); }
+            else { img.classList.add('hidden'); em.classList.remove('hidden'); em.textContent = team.emoji || '🛡️'; }
+        }
+        function drawFoulDots(id, count) {
+            const box = document.getElementById(id); if (!box) return; box.innerHTML = '';
+            for (let i = 1; i <= 5; i++) {
+                const s = document.createElement('span');
+                s.className = `w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full ${i <= count && i === 5 ? 'bg-rose-500 animate-ping' : i <= count ? 'bg-amber-400' : 'bg-slate-800 border border-slate-700'}`;
+                box.appendChild(s);
+            }
+        }
+
+        function renderUI(signalEvent = null) {
+            const sport = scoreboardState.currentSport, cfg = SPORTS[sport], data = scoreboardState.dataBySport[sport];
+            const home = scoreboardState.teams.home, away = scoreboardState.teams.away;
+            const homeCol = TEAM_PALETTE[home.colorIdx] || TEAM_PALETTE[0], awayCol = TEAM_PALETTE[away.colorIdx] || TEAM_PALETTE[1];
+            const homeChanged = lastRenderedHomeScore !== null && lastRenderedHomeScore !== data.homeScore;
+            const awayChanged = lastRenderedAwayScore !== null && lastRenderedAwayScore !== data.awayScore;
+            lastRenderedHomeScore = data.homeScore; lastRenderedAwayScore = data.awayScore;
+
+            if (viewMode === 'controller') {
+                document.querySelectorAll('.sport-tab').forEach(el => { el.classList.remove('bg-amber-400', 'text-slate-950', 'font-bold', 'shadow'); el.classList.add('text-slate-400'); });
+                const activeTab = document.getElementById('tab-' + sport);
+                if (activeTab) { activeTab.classList.remove('text-slate-400'); activeTab.classList.add('bg-amber-400', 'text-slate-950', 'font-bold', 'shadow'); }
+                const ti = document.getElementById('inputMatchTitle'); if (document.activeElement !== ti) ti.value = scoreboardState.matchTitle;
+                const hi = document.getElementById('inputHomeName'); if (document.activeElement !== hi) hi.value = home.name;
+                const ai = document.getElementById('inputAwayName'); if (document.activeElement !== ai) ai.value = away.name;
+                document.getElementById('ctrlHomeTopLine').style.backgroundColor = homeCol.hex;
+                document.getElementById('ctrlAwayTopLine').style.backgroundColor = awayCol.hex;
+                applyLogoOrEmoji('ctrlHomeLogoImg', 'ctrlHomeEmojiBadge', home);
+                applyLogoOrEmoji('ctrlAwayLogoImg', 'ctrlAwayEmojiBadge', away);
+                document.getElementById('ctrlHomeScoreVal').textContent = data.homeScore;
+                document.getElementById('ctrlAwayScoreVal').textContent = data.awayScore;
+                document.getElementById('ctrlHomePlus2Btn').classList.toggle('hidden', !cfg.hasPlus2);
+                document.getElementById('ctrlAwayPlus2Btn').classList.toggle('hidden', !cfg.hasPlus2);
+
+                const setsCard = document.getElementById('ctrlSetsCard');
+                if (cfg.hasSets) {
+                    setsCard.classList.remove('hidden');
+                    document.getElementById('ctrlHomeSetsNum').textContent = data.homeSets;
+                    document.getElementById('ctrlAwaySetsNum').textContent = data.awaySets;
+                    document.getElementById('ctrlCurrentSetDisplay').textContent = data.currentSet;
+                    document.getElementById('ctrlServeTeamText').textContent = data.serve === 'home' ? home.name : away.name;
+                    document.getElementById('chkAutoServe').checked = Boolean(scoreboardState.autoServeOnScore);
+                    document.getElementById('btnUndoSetWin').classList.toggle('hidden', !(setWinHistory && setWinHistory.sport === sport));
+                } else setsCard.classList.add('hidden');
+
+                document.getElementById('ctrlHomeFoulsBox').classList.toggle('hidden', !cfg.hasFouls);
+                document.getElementById('ctrlAwayFoulsBox').classList.toggle('hidden', !cfg.hasFouls);
+                if (cfg.hasFouls) {
+                    document.getElementById('ctrlHomeFoulsLabel').textContent = cfg.foulLabel;
+                    document.getElementById('ctrlAwayFoulsLabel').textContent = cfg.foulLabel;
+                    document.getElementById('ctrlHomeFoulsVal').textContent = data.homeFouls;
+                    document.getElementById('ctrlAwayFoulsVal').textContent = data.awayFouls;
+                }
+
+                const pb = document.getElementById('ctrlPeriodButtons'); pb.innerHTML = '';
+                cfg.periods.forEach((label, idx) => {
+                    const b = document.createElement('button'); b.type = 'button';
+                    b.className = `min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold ${data.periodIdx === idx ? 'bg-sky-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-300'}`;
+                    b.textContent = label; b.onclick = () => { data.periodIdx = idx; pushStateToScreens(); }; pb.appendChild(b);
+                });
+
+                const cg = document.getElementById('ctrlClockGrid'), sn = document.getElementById('ctrlSetSportNotice');
+                if (cfg.hasClock) {
+                    cg.classList.remove('hidden'); sn.classList.add('hidden');
+                    document.getElementById('ctrlClockModeTag').textContent = cfg.clockMode === 'up' ? 'จับเวลาเดินหน้า' : 'จับเวลานับถอยหลัง';
+                    document.getElementById('ctrlClockDigits').textContent = formatClock(data.seconds);
+                    const tb = document.getElementById('btnToggleClock');
+                    tb.className = scoreboardState.clockRunning ? 'min-h-[64px] rounded-2xl bg-amber-400 text-slate-950 font-bold text-base flex items-center justify-center gap-2' : 'min-h-[64px] rounded-2xl bg-emerald-600 text-white font-bold text-base flex items-center justify-center gap-2';
+                    document.getElementById('iconToggleClock').className = scoreboardState.clockRunning ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+                    document.getElementById('labelToggleClock').textContent = scoreboardState.clockRunning ? 'หยุดเวลา' : 'เริ่มเวลา';
+                    const prBox = document.getElementById('ctrlClockPresets'); prBox.innerHTML = '';
+                    cfg.presets.forEach(pr => { const b = document.createElement('button'); b.type = 'button'; b.className = 'min-h-[40px] px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs text-slate-200'; b.textContent = pr.label; b.onclick = () => setClockDuration(pr.m, pr.s, false); prBox.appendChild(b); });
+                    document.getElementById('ctrlFootballExtra').classList.toggle('hidden', !cfg.hasStoppage);
+                    if (cfg.hasStoppage) document.getElementById('ctrlStoppageVal').textContent = `+${data.stoppageMin}'`;
+                    document.getElementById('ctrlTimedExtra').classList.toggle('hidden', !cfg.hasBuzzerControls);
+                } else { cg.classList.add('hidden'); sn.classList.remove('hidden'); }
+
+                document.getElementById('prevMatchTitle').textContent = scoreboardState.matchTitle;
+                document.getElementById('prevHomeName').textContent = home.name; document.getElementById('prevAwayName').textContent = away.name;
+                document.getElementById('prevHomeScore').textContent = data.homeScore; document.getElementById('prevAwayScore').textContent = data.awayScore;
+                document.getElementById('prevPeriodText').textContent = cfg.periods[data.periodIdx] || '';
+                applyLogoOrEmoji('prevHomeLogo', 'prevHomeEmoji', home); applyLogoOrEmoji('prevAwayLogo', 'prevAwayEmoji', away);
+                document.getElementById('prevSetsStrip').classList.toggle('hidden', !cfg.hasSets);
+                document.getElementById('prevClockText').classList.toggle('hidden', cfg.hasSets);
+                document.getElementById('prevServeBadge').classList.toggle('hidden', !cfg.hasSets);
+                if (cfg.hasSets) {
+                    document.getElementById('prevHomeSets').textContent = data.homeSets; document.getElementById('prevAwaySets').textContent = data.awaySets;
+                    document.getElementById('prevCurSet').textContent = data.currentSet; document.getElementById('prevServeText').textContent = data.serve === 'home' ? 'เสิร์ฟซ้าย' : 'เสิร์ฟขวา';
+                } else document.getElementById('prevClockText').textContent = formatClock(data.seconds);
+                document.getElementById('prevFoulsStrip').classList.toggle('hidden', !cfg.hasFouls);
+                if (cfg.hasFouls) { document.getElementById('prevHomeFouls').textContent = data.homeFouls; document.getElementById('prevAwayFouls').textContent = data.awayFouls; }
+            }
+
+            if (viewMode === 'display') {
+                document.getElementById('dispSportBadgeIcon').innerHTML = `<i class="${cfg.icon}"></i>`;
+                document.getElementById('dispMatchTitle').textContent = scoreboardState.matchTitle;
+                document.getElementById('dispHomeBar').style.backgroundColor = homeCol.hex; document.getElementById('dispHomeGlow').style.backgroundColor = homeCol.glow;
+                document.getElementById('dispAwayBar').style.backgroundColor = awayCol.hex; document.getElementById('dispAwayGlow').style.backgroundColor = awayCol.glow;
+                applyLogoOrEmoji('dispHomeLogo', 'dispHomeEmoji', home); applyLogoOrEmoji('dispAwayLogo', 'dispAwayEmoji', away);
+                document.getElementById('dispHomeName').textContent = home.name; document.getElementById('dispAwayName').textContent = away.name;
+                const dhs = document.getElementById('dispHomeScore'), das = document.getElementById('dispAwayScore');
+                dhs.textContent = data.homeScore; das.textContent = data.awayScore;
+                if (homeChanged) { dhs.classList.remove('score-bump'); void dhs.offsetWidth; dhs.classList.add('score-bump'); }
+                if (awayChanged) { das.classList.remove('score-bump'); void das.offsetWidth; das.classList.add('score-bump'); }
+                document.getElementById('dispPeriodLabel').textContent = cfg.periods[data.periodIdx] || '';
+
+                const dsb = document.getElementById('dispSetsBanner'), dcp = document.getElementById('dispClockPanel'), dscp = document.getElementById('dispSetCenterPanel');
+                if (cfg.hasSets) {
+                    dsb.classList.remove('hidden'); dcp.classList.add('hidden'); dscp.classList.remove('hidden');
+                    document.getElementById('dispHomeSetsNum').textContent = data.homeSets; document.getElementById('dispAwaySetsNum').textContent = data.awaySets; document.getElementById('dispCurrentSetNum').textContent = data.currentSet;
+                    document.getElementById('dispServeHolderName').textContent = data.serve === 'home' ? home.name : away.name;
+                    document.getElementById('dispHomeServeTag').classList.toggle('hidden', data.serve !== 'home'); document.getElementById('dispHomeServeTag').classList.toggle('flex', data.serve === 'home');
+                    document.getElementById('dispAwayServeTag').classList.toggle('hidden', data.serve !== 'away'); document.getElementById('dispAwayServeTag').classList.toggle('flex', data.serve === 'away');
+                } else {
+                    dsb.classList.add('hidden'); dscp.classList.add('hidden'); dcp.classList.remove('hidden');
+                    document.getElementById('dispHomeServeTag').classList.add('hidden'); document.getElementById('dispAwayServeTag').classList.add('hidden');
+                    const ce = document.getElementById('dispClockDigits'); ce.textContent = formatClock(data.seconds);
+                    const urgent = cfg.clockMode === 'down' && !scoreboardState.isTimeout && data.seconds <= 60;
+                    ce.className = urgent ? 'font-led tabular-led text-6xl sm:text-7xl xl:text-[5.8rem] font-black text-rose-500 glow-rose tracking-wider leading-none my-2' : 'font-led tabular-led text-6xl sm:text-7xl xl:text-[5.8rem] font-black text-emerald-400 glow-emerald tracking-wider leading-none my-2';
+                    document.getElementById('dispClockPulse').className = scoreboardState.clockRunning ? 'w-3 h-3 rounded-full bg-emerald-400 animate-ping' : 'w-3 h-3 rounded-full bg-slate-500';
+                    document.getElementById('dispTimeoutNotice').classList.toggle('hidden', !scoreboardState.isTimeout);
+                    const se = document.getElementById('dispStoppageTag');
+                    if (cfg.hasStoppage && data.stoppageMin > 0) { se.classList.remove('hidden'); se.textContent = `+${data.stoppageMin}'`; } else se.classList.add('hidden');
+                }
+
+                document.getElementById('dispHomeFoulsRow').classList.toggle('hidden', !cfg.hasFouls);
+                document.getElementById('dispAwayFoulsRow').classList.toggle('hidden', !cfg.hasFouls);
+                if (cfg.hasFouls) {
+                    const lbl = sport === 'chairball' ? 'ฟาวล์ / ใบเตือน' : 'ฟาวล์สะสม';
+                    document.getElementById('dispHomeFoulsLabel').textContent = lbl; document.getElementById('dispAwayFoulsLabel').textContent = lbl;
+                    document.getElementById('dispHomeFoulCount').textContent = data.homeFouls; document.getElementById('dispAwayFoulCount').textContent = data.awayFouls;
+                    drawFoulDots('dispHomeFoulPips', data.homeFouls); drawFoulDots('dispAwayFoulPips', data.awayFouls);
+                }
+                if (signalEvent === 'BUZZER') playStadiumBuzzer();
+            }
+        }
+
+        function showToast(msg) {
+            const area = document.getElementById('toastArea');
+            const el = document.createElement('div');
+            el.className = 'bg-slate-800/95 text-slate-100 border border-slate-600 px-4 py-2.5 rounded-2xl shadow-2xl text-xs sm:text-sm font-medium flex items-center gap-2';
+            el.innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400"></i><span>${msg}</span>`;
+            area.appendChild(el);
+            setTimeout(() => { el.classList.add('opacity-0'); setTimeout(() => el.remove(), 300); }, 2800);
+        }
+
+        function bindEvents() {
+            document.getElementById('inputMatchTitle').addEventListener('input', (e) => { scoreboardState.matchTitle = e.target.value; pushStateToScreens(); });
+            document.getElementById('inputHomeName').addEventListener('input', (e) => { scoreboardState.teams.home.name = e.target.value || 'ทีมเหย้า'; pushStateToScreens(); });
+            document.getElementById('inputAwayName').addEventListener('input', (e) => { scoreboardState.teams.away.name = e.target.value || 'ทีมเยือน'; pushStateToScreens(); });
+            window.addEventListener('keydown', (e) => {
+                if (viewMode !== 'controller') return;
+                const tag = document.activeElement ? document.activeElement.tagName : '';
+                if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+                if (e.code === 'Space') { e.preventDefault(); if (SPORTS[scoreboardState.currentSport].hasClock) toggleClock(); }
+                else if (e.key === 'q' || e.key === 'Q') changeTeamScore('home', 1);
+                else if (e.key === 'a' || e.key === 'A') changeTeamScore('home', -1);
+                else if (e.key === 'p' || e.key === 'P') changeTeamScore('away', 1);
+                else if (e.key === 'l' || e.key === 'L') changeTeamScore('away', -1);
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            bindEvents();
+            if (viewMode === 'display') switchToDisplayMode(); else switchToControllerMode();
+        });
+    </script>
+</body>
+</html>
